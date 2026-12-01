@@ -46,7 +46,15 @@ docker run --rm -i --tmpfs /home/paseo:uid=1000,gid=1000 "$image" sh -euc '
   node
 ' <<'JS'
 const { chromium } = require('/opt/paseo-agent-tools/node_modules/playwright');
+const { existsSync } = require('node:fs');
+const { createRequire } = require('node:module');
+const paseoServer = '/usr/local/lib/node_modules/@getpaseo/server';
 (async () => {
+  if (existsSync(`${paseoServer}/node_modules/@esbuild/linux-x64/bin/esbuild`)) {
+    const esbuild = createRequire(`${paseoServer}/package.json`)('esbuild');
+    const { code } = await esbuild.transform('const answer: number = 42;', { loader: 'ts' });
+    if (code.trim() !== 'const answer = 42;') throw new Error('Unexpected esbuild output');
+  }
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();

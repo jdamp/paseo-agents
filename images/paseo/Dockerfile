@@ -53,6 +53,20 @@ RUN set -eux; \
     tar -C /usr/local -xzf /tmp/go.tar.gz; \
     rm /tmp/go.tar.gz
 
+# Keep Paseo's esbuild version while rebuilding it with the current Go toolchain.
+RUN set -eux; \
+    esbuild_dir=/usr/local/lib/node_modules/@getpaseo/server/node_modules/@esbuild/linux-x64; \
+    if [ -f "$esbuild_dir/bin/esbuild" ]; then \
+      esbuild_version="$(node -p 'require(process.argv[1]).version' "$esbuild_dir/package.json")"; \
+      tmp="$(mktemp -d)"; \
+      GOCACHE="$tmp/build-cache" GOMODCACHE="$tmp/mod-cache" \
+      GOBIN="$tmp" GOTOOLCHAIN=local CGO_ENABLED=0 \
+        go install "github.com/evanw/esbuild/cmd/esbuild@v${esbuild_version}"; \
+      test "$("$tmp/esbuild" --version)" = "$esbuild_version"; \
+      cat "$tmp/esbuild" > "$esbuild_dir/bin/esbuild"; \
+      rm -rf "$tmp"; \
+    fi
+
 WORKDIR /opt/paseo-agent-tools
 RUN set -eux; \
     : "${CODEX_VERSION:?}" "${PI_VERSION:?}" "${PI_MCP_ADAPTER_VERSION:?}" "${PLAYWRIGHT_VERSION:?}"; \
@@ -111,6 +125,28 @@ RUN set -eux; \
     tar -xzf "$gh_archive" "gh_${GH_VERSION}_linux_amd64/bin/gh"; \
     install -m 0755 "gh_${GH_VERSION}_linux_amd64/bin/gh" /usr/local/bin/gh; \
     cd /; \
+    rm -rf "$tmp"
+
+# Replace affected cross-spawn 7.0.x copies in the installed dependency trees.
+RUN set -eux; \
+    tmp="$(mktemp -d)"; \
+    archive="$tmp/cross-spawn-7.1.0.tgz"; \
+    for package_dir in \
+      /opt/paseo-agent-tools/node_modules/cross-spawn \
+      /usr/local/lib/node_modules/@getpaseo/server/node_modules/@opencode-ai/sdk/node_modules/cross-spawn \
+      /usr/local/lib/node_modules/npm/node_modules/cross-spawn; do \
+      if [ ! -f "$package_dir/package.json" ]; then continue; fi; \
+      version="$(node -p 'require(process.argv[1]).version' "$package_dir/package.json")"; \
+      case "$version" in \
+        7.0.*) \
+          if [ ! -f "$archive" ]; then \
+            npm pack --ignore-scripts --cache "$tmp/npm-cache" --pack-destination "$tmp" cross-spawn@7.1.0; \
+          fi; \
+          tar --extract --gzip --file "$archive" --no-same-owner --strip-components=1 --directory "$package_dir"; \
+          node -e 'const spawn = require(process.argv[1]); const result = spawn.sync(process.execPath, ["--version"]); if (result.error) throw result.error; process.exitCode = result.status ?? 1' "$package_dir"; \
+          ;; \
+      esac; \
+    done; \
     rm -rf "$tmp"
 
 WORKDIR /workspace

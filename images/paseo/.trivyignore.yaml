@@ -5,12 +5,6 @@ vulnerabilities:
     expired_at: 2026-10-15
     statement: Inherited unchanged from the digest-pinned Paseo base. The affected npm-internal tar is not used to start Paseo; replace through the next upstream Paseo/Node base refresh.
 
-  - id: CVE-2025-68121
-    paths:
-      - usr/local/lib/node_modules/@getpaseo/server/node_modules/@esbuild/linux-x64/bin/esbuild
-    expired_at: 2026-10-15
-    statement: Inherited unchanged from the digest-pinned Paseo base. This esbuild binary is a packaged build dependency, not the running Paseo daemon; replace through the next upstream Paseo refresh.
-
   - id: CVE-2026-56854
     paths:
       - usr/local/bin/helm
